@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { connect } from "react-redux";
 import { useQuery } from "@apollo/react-hooks";
-import moment from "moment";
 import { Router } from "../../routes";
 import {
   GET_LAYOUT,
@@ -53,11 +52,27 @@ export const Layout = props => {
     }
   };
 
-  const mDay = moment(new Date());
-
-  const currentDate = moment(mDay)
-    .format("YYYY-MM-DD HH:mm:ss")
-    .toLowerCase();
+  // Format current time in America/Chicago (Central Time) to match WordPress ACF
+  // display_date / end_date wall-clock values regardless of SSR UTC or viewer TZ.
+  const currentDate = (() => {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Chicago",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false
+    })
+      .formatToParts(new Date())
+      .reduce((acc, part) => {
+        acc[part.type] = part.value;
+        return acc;
+      }, {});
+    const hh = parts.hour === "24" ? "00" : parts.hour;
+    return `${parts.year}-${parts.month}-${parts.day} ${hh}:${parts.minute}:${parts.second}`;
+  })();
 
   const compareStart = currentDate;
   const compareEnd = currentDate;

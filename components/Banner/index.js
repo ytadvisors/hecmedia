@@ -58,7 +58,23 @@ export default class Banner extends Component {
       <div>
         <div>{getExcerpt(title, isMobile ? 25 : 150)}</div>
         <div className="breaker">.&nbsp;</div>
-        {showTime && <div>{moment(startDate).format("MMM Do, h:mma")} CT</div>}
+        {showTime &&
+          (() => {
+            const parsed = moment(
+              startDate,
+              [
+                "YYYY-MM-DD HH:mm:ss",
+                "YYYY-MM-DDTHH:mm:ss",
+                "YYYYMMDD",
+                moment.ISO_8601
+              ],
+              true
+            );
+            const m = parsed.isValid() ? parsed : moment(startDate);
+            return m.isValid() ? (
+              <div>{m.format("MMM Do, h:mma")} CT</div>
+            ) : null;
+          })()}
       </div>
     );
 
