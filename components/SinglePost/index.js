@@ -13,6 +13,7 @@ import { GET_PAGE_INFO, GET_POST_HEADER_IMAGE_SIZE } from "../../lib/graphql";
 import PodcastLinks from "../PodcastLinks";
 import { modernWpGraphqlEnabled } from "../../lib/stagingCompatibility";
 import ReviewedContent from "../ReviewedContent";
+import AdSlot, { AD_PLACEMENT_SLOTS } from "../AdSlot";
 
 const HEADER_IMAGE_SIZES = new Set(["small", "medium", "large", "full"]);
 
@@ -28,7 +29,8 @@ const SinglePost = props => {
     playingLive,
     hideTitle,
     classes,
-    podcasts
+    podcasts,
+    postAd
   } = props;
 
   const { slug, postDetails: { pollForUpdates } = {} } = post || {};
@@ -228,6 +230,11 @@ const SinglePost = props => {
           )}
         </div>
       )}
+      <AdSlot
+        slot={AD_PLACEMENT_SLOTS.POST_VIDEO_UNDER_HERO}
+        ad={postAd}
+        className="hec-ad-slot--post"
+      />
       {showPodcasts && <PodcastLinks podcasts={podcasts} />}
       <div
         className={`blog-content ${(classes && classes.content) || ""}`}
