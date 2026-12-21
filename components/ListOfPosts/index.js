@@ -13,6 +13,7 @@ import {
 import { getWordPressMediaFallbackUrl } from "../../lib/mediaUrl";
 import { isHomeFeedMobileWidth } from "../../lib/homeFeedResponsive";
 import MediaImage from "../MediaImage";
+import AdSlot from "../AdSlot";
 
 const defaultImage = "/static/assets/nothumbnail.png";
 const playButton = "/static/assets/play-button.png";
@@ -466,6 +467,7 @@ export default class ListOfPosts extends Component {
   render() {
     let mainContent = "";
     let remainingPosts = "";
+    let homepageAdInserted = false;
     let defaultLayout = "Single Column";
     let displayType = "Post";
     let numColumns = 1;
@@ -476,7 +478,9 @@ export default class ListOfPosts extends Component {
       style,
       loadMore,
       resizeRows,
-      addNewsLetter
+      addNewsLetter,
+      homepageAdSlot,
+      homepageAd
     } = this.props;
     const { isMobile } = this.state;
     this.consumeLcpSlot = true;
@@ -511,6 +515,14 @@ export default class ListOfPosts extends Component {
           const row = _.slice(postsClone, 0, numColumns);
           const rowOfColumns = _.chunk(row, numColumns);
           postsClone.splice(0, numColumns);
+          const showHomepageAd = Boolean(
+            homepageAdSlot &&
+              !homepageAdInserted &&
+              currentLayout === "3 Columns"
+          );
+          if (showHomepageAd) {
+            homepageAdInserted = true;
+          }
           return (
             <div id={rowInfo.id} key={rowInfo.id}>
               {addNewsLetter && rowInfo.id === "3" && isMobile && (
@@ -527,6 +539,13 @@ export default class ListOfPosts extends Component {
                   !!resizeRows
                 )}
               </div>
+              {showHomepageAd && (
+                <AdSlot
+                  slot={homepageAdSlot}
+                  ad={homepageAd}
+                  className="hec-ad-slot--homepage"
+                />
+              )}
             </div>
           );
         });
@@ -564,6 +583,13 @@ export default class ListOfPosts extends Component {
       >
         {title ? <div className="title">{title}</div> : ""}
         {posts.length > 0 && mainContent}
+        {posts.length > 0 && homepageAdSlot && !homepageAdInserted && (
+          <AdSlot
+            slot={homepageAdSlot}
+            ad={homepageAd}
+            className="hec-ad-slot--homepage"
+          />
+        )}
         {posts.length > 0 && remainingPosts}
         {posts.length > 0 && loadMore && (
           <div className="load-more-container ">

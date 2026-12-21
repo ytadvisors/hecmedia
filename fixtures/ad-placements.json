@@ -1,0 +1,101 @@
+{
+  "allPopulated": {
+    "data": {
+      "adPlacements": [
+        {
+          "slot": "SIDEBAR_ABOVE_EDUCATORS",
+          "ad": {
+            "id": "ad-sidebar-1",
+            "imageUrl": "https://hec-wp-staging.ytadvisors.com/wp-content/uploads/hec-ad-placeholder-sidebar.svg",
+            "imageWidth": 300,
+            "imageHeight": 250,
+            "alt": "HEC Media Sidebar Sponsorship Placeholder",
+            "targetUrl": "https://hecmedia.org/support/",
+            "label": "Sponsored",
+            "impressionId": null
+          }
+        },
+        {
+          "slot": "HOMEPAGE_AFTER_VIDEOS",
+          "ad": {
+            "id": "ad-homepage-1",
+            "imageUrl": "https://hec-wp-staging.ytadvisors.com/wp-content/uploads/hec-ad-placeholder-homepage.svg",
+            "imageWidth": 728,
+            "imageHeight": 90,
+            "alt": "HEC Media Homepage Underwriter Placeholder",
+            "targetUrl": "https://hecmedia.org/support/",
+            "label": "Underwriter",
+            "impressionId": null
+          }
+        },
+        {
+          "slot": "POST_VIDEO_UNDER_HERO",
+          "ad": {
+            "id": "ad-post-1",
+            "imageUrl": "https://hec-wp-staging.ytadvisors.com/wp-content/uploads/hec-ad-placeholder-post.svg",
+            "imageWidth": 728,
+            "imageHeight": 90,
+            "alt": "HEC Media Article and Video Supported Placeholder",
+            "targetUrl": "https://hecmedia.org/support/",
+            "label": "Supported",
+            "impressionId": null
+          }
+        }
+      ]
+    }
+  },
+  "mixed": {
+    "data": {
+      "adPlacements": [
+        {
+          "slot": "SIDEBAR_ABOVE_EDUCATORS",
+          "ad": {
+            "id": "ad-sidebar-1",
+            "imageUrl": "https://hec-wp-staging.ytadvisors.com/wp-content/uploads/hec-ad-placeholder-sidebar.svg",
+            "imageWidth": 300,
+            "imageHeight": 250,
+            "alt": "HEC Media Sidebar Sponsorship Placeholder",
+            "targetUrl": "https://hecmedia.org/support/",
+            "label": "Sponsored",
+            "impressionId": null
+          }
+        },
+        {
+          "slot": "HOMEPAGE_AFTER_VIDEOS",
+          "ad": null
+        },
+        {
+          "slot": "POST_VIDEO_UNDER_HERO",
+          "ad": {
+            "id": "ad-post-1",
+            "imageUrl": "https://hec-wp-staging.ytadvisors.com/wp-content/uploads/hec-ad-placeholder-post.svg",
+            "imageWidth": 728,
+            "imageHeight": 90,
+            "alt": "HEC Media Article and Video Supported Placeholder",
+            "targetUrl": "https://hecmedia.org/support/",
+            "label": "Supported",
+            "impressionId": null
+          }
+        }
+      ]
+    }
+  },
+  "allEmpty": {
+    "data": {
+      "adPlacements": [
+        {
+          "slot": "SIDEBAR_ABOVE_EDUCATORS",
+          "ad": null
+        },
+        {
+          "slot": "HOMEPAGE_AFTER_VIDEOS",
+          "ad": null
+        },
+        {
+          "slot": "POST_VIDEO_UNDER_HERO",
+          "ad": null
+        }
+      ]
+    }
+  }
+}

@@ -4,6 +4,7 @@ import getPublicMediaUrl, {
   getWordPressMediaFallbackUrl
 } from "../../lib/mediaUrl";
 import MediaImage from "../MediaImage";
+import AdSlot, { AD_PLACEMENT_SLOTS } from "../AdSlot";
 
 /**
  * Resolve a display URL for the For Educators rail logo.
@@ -43,13 +44,18 @@ export const getPublicRailPromoUrl = sourceUrl => {
   }
 };
 
-export const SideNavigation = ({ children, railPromo }) => {
+export const SideNavigation = ({ children, railPromo, sidebarAd }) => {
   const image = railPromo && railPromo.image;
   const publicSource =
     image && getPublicMediaUrl(getPublicRailPromoUrl(image.sourceUrl));
 
   return (
     <section className="side-navigation">
+      <AdSlot
+        slot={AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS}
+        ad={sidebarAd}
+        className="hec-ad-slot--sidebar"
+      />
       {image && image.sourceUrl && railPromo.url && (
         <a className="rail-promo" href={railPromo.url}>
           <MediaImage
@@ -67,8 +73,12 @@ export const SideNavigation = ({ children, railPromo }) => {
   );
 };
 
-export default ({ children, railPromo: configuredRailPromo }) => {
+export default ({ children, railPromo: configuredRailPromo, sidebarAd }) => {
   const railPromo = configuredRailPromo || DEFAULT_RAIL_PROMO;
 
-  return <SideNavigation railPromo={railPromo}>{children}</SideNavigation>;
+  return (
+    <SideNavigation railPromo={railPromo} sidebarAd={sidebarAd}>
+      {children}
+    </SideNavigation>
+  );
 };
