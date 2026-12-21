@@ -15,6 +15,7 @@ $home-feed-mobile-max-width: 769px;
   .main-table {
     border-collapse: separate;
     border-spacing: 12px;
+    table-layout: fixed;
     width: 100%;
   }
   .no-spacing {
@@ -36,7 +37,8 @@ $home-feed-mobile-max-width: 769px;
     .thumbnail-link {
       position: relative;
       display: block;
-      height: inherit;
+      width: 100%;
+      height: auto;
       aspect-ratio: 16 / 9;
       overflow: hidden;
       .play-icon {
@@ -54,8 +56,11 @@ $home-feed-mobile-max-width: 769px;
         width: 100%;
       }
       .thumbnail-img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
         overflow: hidden;
-        height: inherit;
       }
     }
     .featured-block {
@@ -69,6 +74,8 @@ $home-feed-mobile-max-width: 769px;
     .main-col {
       list-style: none;
       margin-top: 1em;
+      float: none;
+      width: auto;
       .sign-up-btn {
         color: #337ab7;
         font-weight: bold;
@@ -88,10 +95,12 @@ $home-feed-mobile-max-width: 769px;
       }
 
       .thumbnail-3-columns {
-        height: 160px;
+        width: 100%;
+        height: auto;
       }
       .thumbnail-2-columns {
-        height: 230px;
+        width: 100%;
+        height: auto;
       }
       .wallpaper:hover {
         .gradient {
