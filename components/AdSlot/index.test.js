@@ -1,5 +1,9 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, wait } from "@testing-library/react";
+import { ApolloClient } from "apollo-client";
+import { InMemoryCache } from "apollo-cache-inmemory";
+import { ApolloLink, Observable } from "apollo-link";
+import { ApolloProvider } from "@apollo/react-hooks";
 import fixture from "../../fixtures/ad-placements.json";
 import AdSlot, {
   AD_PLACEMENT_SLOTS,
@@ -18,6 +22,25 @@ const populatedMap = fixture.allPopulated.data.adPlacements.reduce(
   },
   {}
 );
+
+function createMockApolloClient(responder) {
+  const link = new ApolloLink(
+    operation =>
+      new Observable(observer => {
+        const result = responder(operation);
+        if (result instanceof Error) {
+          observer.error(result);
+        } else {
+          observer.next(result);
+          observer.complete();
+        }
+      })
+  );
+  return new ApolloClient({
+    link,
+    cache: new InMemoryCache()
+  });
+}
 
 describe("AdSlot contract & validation (#3153 / #3154)", () => {
   it("renders every populated slot from the shared fixture with sponsored rel, target, label, and dimensions", () => {
@@ -81,14 +104,148 @@ describe("AdSlot contract & validation (#3153 / #3154)", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("ships with ad tracking disabled by default and fires no tracking calls", () => {
+  it("ships with ad tracking disabled by default and fires zero impression or click callbacks", () => {
     expect(AD_TRACKING_ENABLED).toBe(false);
     const valid = {
       ...populatedMap.SIDEBAR_ABOVE_EDUCATORS,
       impressionId: "imp-123"
     };
-    const normalized = validateAdCreative(valid);
-    expect(normalized.impressionId).toBeNull();
+    expect(validateAdCreative(valid).impressionId).toBeNull();
+
+    const onImpression = jest.fn();
+    const onClick = jest.fn();
+    const { container, rerender } = render(
+      <AdSlot
+        slot={AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS}
+        ad={valid}
+        onImpression={onImpression}
+        onClick={onClick}
+      />
+    );
+    rerender(
+      <AdSlot
+        slot={AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS}
+        ad={{ ...valid }}
+        onImpression={onImpression}
+        onClick={onClick}
+      />
+    );
+    fireEvent.click(container.querySelector("a"));
+    expect(onImpression).not.toHaveBeenCalled();
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("fires one impression across ordinary rerenders and fires click hook when tracking is explicitly enabled", () => {
+    const valid = {
+      ...populatedMap.SIDEBAR_ABOVE_EDUCATORS,
+      impressionId: "imp-enabled-1"
+    };
+    const onImpression = jest.fn();
+    const onClick = jest.fn();
+
+    const { container, rerender } = render(
+      <AdSlot
+        slot={AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS}
+        ad={valid}
+        trackingEnabled
+        onImpression={onImpression}
+        onClick={onClick}
+      />
+    );
+
+    expect(onImpression).toHaveBeenCalledTimes(1);
+    expect(onImpression).toHaveBeenCalledWith({
+      slot: AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS,
+      adId: valid.id,
+      impressionId: "imp-enabled-1"
+    });
+
+    rerender(
+      <AdSlot
+        slot={AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS}
+        ad={{ ...valid }}
+        trackingEnabled
+        onImpression={onImpression}
+        onClick={onClick}
+      />
+    );
+    expect(onImpression).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(container.querySelector("a"));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onClick).toHaveBeenCalledWith({
+      slot: AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS,
+      adId: valid.id,
+      impressionId: "imp-enabled-1",
+      targetUrl: valid.targetUrl
+    });
+
+    rerender(
+      <AdSlot
+        slot={AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS}
+        ad={{ ...valid, impressionId: "imp-enabled-2" }}
+        trackingEnabled
+        onImpression={onImpression}
+        onClick={onClick}
+      />
+    );
+    expect(onImpression).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders nothing when the connected GraphQL query fails", async () => {
+    const client = createMockApolloClient(
+      () => new Error("GraphQL unavailable")
+    );
+    const { container } = render(
+      <ApolloProvider client={client}>
+        <AdSlot slot={AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS} />
+      </ApolloProvider>
+    );
+
+    await wait(() => {
+      expect(container.firstChild).toBeNull();
+    });
+  });
+
+  it("collapses cleanly when a populated slot transitions to null", async () => {
+    let returnPopulated = true;
+    const client = createMockApolloClient(() => ({
+      data: {
+        adPlacements: [
+          {
+            __typename: "AdPlacement",
+            slot: AD_PLACEMENT_SLOTS.HOMEPAGE_AFTER_VIDEOS,
+            ad: returnPopulated
+              ? {
+                  __typename: "AdCreative",
+                  ...populatedMap.HOMEPAGE_AFTER_VIDEOS
+                }
+              : null
+          }
+        ]
+      }
+    }));
+
+    const { container } = render(
+      <ApolloProvider client={client}>
+        <AdSlot slot={AD_PLACEMENT_SLOTS.HOMEPAGE_AFTER_VIDEOS} />
+      </ApolloProvider>
+    );
+
+    await wait(() => {
+      expect(
+        container.querySelector('[data-ad-slot="HOMEPAGE_AFTER_VIDEOS"]')
+      ).toBeInTheDocument();
+    });
+
+    returnPopulated = false;
+    await act(async () => {
+      await client.reFetchObservableQueries();
+    });
+
+    await wait(() => {
+      expect(container.firstChild).toBeNull();
+    });
   });
 });
 

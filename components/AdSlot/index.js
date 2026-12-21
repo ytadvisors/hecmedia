@@ -1,4 +1,4 @@
-import React, { useContext } from "react";
+import React, { useContext, useEffect, useRef } from "react";
 import { getApolloContext } from "@apollo/react-common";
 import { useQuery } from "@apollo/react-hooks";
 import { GET_AD_PLACEMENTS } from "../../lib/graphql";
@@ -30,7 +30,7 @@ export function isAllowedHttpUrl(value) {
   }
 }
 
-export function validateAdCreative(ad) {
+export function validateAdCreative(ad, trackingEnabled = AD_TRACKING_ENABLED) {
   if (!ad || typeof ad !== "object") return null;
   const id = typeof ad.id === "string" ? ad.id.trim() : "";
   const alt = typeof ad.alt === "string" ? ad.alt.trim() : "";
@@ -50,6 +50,9 @@ export function validateAdCreative(ad) {
       ? Math.round(ad.imageHeight)
       : null;
 
+  const rawImpressionId =
+    typeof ad.impressionId === "string" ? ad.impressionId.trim() : "";
+
   return {
     id,
     imageUrl,
@@ -58,16 +61,59 @@ export function validateAdCreative(ad) {
     alt,
     targetUrl,
     label,
-    impressionId:
-      AD_TRACKING_ENABLED && typeof ad.impressionId === "string"
-        ? ad.impressionId
-        : null
+    impressionId: trackingEnabled && rawImpressionId ? rawImpressionId : null
   };
 }
 
-export const AdSlotCard = ({ slot, ad, className = "" }) => {
-  const creative = validateAdCreative(ad);
+export const AdSlotCard = ({
+  slot,
+  ad,
+  className = "",
+  trackingEnabled = AD_TRACKING_ENABLED,
+  onImpression,
+  onClick
+}) => {
+  const creative = validateAdCreative(ad, trackingEnabled);
+  const lastImpressedKeyRef = useRef(null);
+
+  useEffect(() => {
+    if (
+      !trackingEnabled ||
+      !creative ||
+      !creative.impressionId ||
+      typeof onImpression !== "function"
+    ) {
+      return;
+    }
+    const key = `${slot}:${creative.id}:${creative.impressionId}`;
+    if (lastImpressedKeyRef.current === key) {
+      return;
+    }
+    lastImpressedKeyRef.current = key;
+    onImpression({
+      slot,
+      adId: creative.id,
+      impressionId: creative.impressionId
+    });
+  }, [trackingEnabled, slot, creative, onImpression]);
+
   if (!creative) return null;
+
+  const handleLinkClick = () => {
+    if (
+      !trackingEnabled ||
+      !creative.impressionId ||
+      typeof onClick !== "function"
+    ) {
+      return;
+    }
+    onClick({
+      slot,
+      adId: creative.id,
+      impressionId: creative.impressionId,
+      targetUrl: creative.targetUrl
+    });
+  };
 
   return (
     <aside
@@ -98,6 +144,7 @@ export const AdSlotCard = ({ slot, ad, className = "" }) => {
         target="_blank"
         rel="sponsored noopener noreferrer"
         className="hec-ad-slot__link"
+        onClick={handleLinkClick}
         style={{ display: "inline-block", maxWidth: "100%" }}
       >
         <img
@@ -119,7 +166,13 @@ export const AdSlotCard = ({ slot, ad, className = "" }) => {
   );
 };
 
-const ConnectedAdSlot = ({ slot, className }) => {
+const ConnectedAdSlot = ({
+  slot,
+  className,
+  trackingEnabled,
+  onImpression,
+  onClick
+}) => {
   const { data, error } = useQuery(GET_AD_PLACEMENTS, {
     variables: { slots: [slot] },
     errorPolicy: "all"
@@ -130,20 +183,51 @@ const ConnectedAdSlot = ({ slot, className }) => {
   }
   const match = data.adPlacements.find(item => item && item.slot === slot);
   return (
-    <AdSlotCard slot={slot} ad={match && match.ad} className={className} />
+    <AdSlotCard
+      slot={slot}
+      ad={match && match.ad}
+      className={className}
+      trackingEnabled={trackingEnabled}
+      onImpression={onImpression}
+      onClick={onClick}
+    />
   );
 };
 
-const AdSlot = ({ slot, ad, className = "" }) => {
+const AdSlot = ({
+  slot,
+  ad,
+  className = "",
+  trackingEnabled = AD_TRACKING_ENABLED,
+  onImpression,
+  onClick
+}) => {
   const apolloContext = useContext(getApolloContext());
   if (!slot || !AD_PLACEMENT_SLOTS[slot]) return null;
   if (ad !== undefined) {
-    return <AdSlotCard slot={slot} ad={ad} className={className} />;
+    return (
+      <AdSlotCard
+        slot={slot}
+        ad={ad}
+        className={className}
+        trackingEnabled={trackingEnabled}
+        onImpression={onImpression}
+        onClick={onClick}
+      />
+    );
   }
   if (!apolloContext || !apolloContext.client) {
     return null;
   }
-  return <ConnectedAdSlot slot={slot} className={className} />;
+  return (
+    <ConnectedAdSlot
+      slot={slot}
+      className={className}
+      trackingEnabled={trackingEnabled}
+      onImpression={onImpression}
+      onClick={onClick}
+    />
+  );
 };
 
 export default AdSlot;
