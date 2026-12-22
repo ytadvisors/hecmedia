@@ -104,6 +104,27 @@ describe("AdSlot contract & validation (#3153 / #3154)", () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it("renders cleanly with no external label when GraphQL label is explicitly null (None selected in WP)", () => {
+    const valid = {
+      ...populatedMap.HOMEPAGE_AFTER_VIDEOS,
+      label: null
+    };
+    const normalized = validateAdCreative(valid);
+    expect(normalized).not.toBeNull();
+    expect(normalized.label).toBeNull();
+
+    const { container } = render(
+      <AdSlot slot={AD_PLACEMENT_SLOTS.HOMEPAGE_AFTER_VIDEOS} ad={valid} />
+    );
+    const aside = container.querySelector(
+      '[data-ad-slot="HOMEPAGE_AFTER_VIDEOS"]'
+    );
+    expect(aside).toBeInTheDocument();
+    expect(aside).toHaveAttribute("aria-label", valid.alt);
+    expect(container.querySelector(".hec-ad-slot__label")).toBeNull();
+    expect(screen.getByAltText(valid.alt)).toBeInTheDocument();
+  });
+
   it("ships with ad tracking disabled by default and fires zero impression or click callbacks", () => {
     expect(AD_TRACKING_ENABLED).toBe(false);
     const valid = {

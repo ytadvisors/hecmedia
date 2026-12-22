@@ -34,11 +34,17 @@ export function validateAdCreative(ad, trackingEnabled = AD_TRACKING_ENABLED) {
   if (!ad || typeof ad !== "object") return null;
   const id = typeof ad.id === "string" ? ad.id.trim() : "";
   const alt = typeof ad.alt === "string" ? ad.alt.trim() : "";
-  const label = typeof ad.label === "string" ? ad.label.trim() : "";
+  let label = "";
+  if (ad.label === null) {
+    label = null;
+  } else if (typeof ad.label === "string") {
+    label = ad.label.trim();
+  }
   const imageUrl = typeof ad.imageUrl === "string" ? ad.imageUrl.trim() : "";
   const targetUrl = typeof ad.targetUrl === "string" ? ad.targetUrl.trim() : "";
 
-  if (!id || !alt || !ALLOWED_AD_LABELS.has(label)) return null;
+  if (!id || !alt) return null;
+  if (label !== null && !ALLOWED_AD_LABELS.has(label)) return null;
   if (!isAllowedHttpUrl(imageUrl) || !isAllowedHttpUrl(targetUrl)) return null;
 
   const imageWidth =
@@ -120,25 +126,27 @@ export const AdSlotCard = ({
       className={`hec-ad-slot ${className}`.trim()}
       data-ad-slot={slot}
       data-ad-id={creative.id}
-      aria-label={creative.label}
+      aria-label={creative.label || creative.alt}
       style={{
         margin: "12px auto",
         textAlign: "center",
         maxWidth: creative.imageWidth ? `${creative.imageWidth}px` : "100%"
       }}
     >
-      <div
-        className="hec-ad-slot__label"
-        style={{
-          fontSize: "11px",
-          letterSpacing: "0.06em",
-          textTransform: "uppercase",
-          color: "#666",
-          marginBottom: "4px"
-        }}
-      >
-        {creative.label}
-      </div>
+      {creative.label && (
+        <div
+          className="hec-ad-slot__label"
+          style={{
+            fontSize: "11px",
+            letterSpacing: "0.06em",
+            textTransform: "uppercase",
+            color: "#666",
+            marginBottom: "4px"
+          }}
+        >
+          {creative.label}
+        </div>
+      )}
       <a
         href={creative.targetUrl}
         target="_blank"
