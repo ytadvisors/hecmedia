@@ -7,7 +7,11 @@ import SEO from "../../components/SEO";
 import SinglePost from "../../components/SinglePost";
 import ListOfPosts from "../../components/ListOfPosts";
 import { getPostPageImgSrc, getExcerpt } from "../../lib/getFunctions";
-import { GET_PAGE_INFO, GET_PAGE_CATEGORY } from "../../lib/graphql";
+import {
+  GET_PAGE_INFO,
+  GET_PAGE_CATEGORY,
+  GET_POST_AD_SETTINGS
+} from "../../lib/graphql";
 import { resolvePostSlugRedirect } from "../../lib/post-slug-redirects";
 import selectRelatedPosts from "../../lib/relatedPosts";
 import postDetailQueryOptions from "../../lib/postDetailQueryOptions";
@@ -20,6 +24,11 @@ const Posts = props => {
   } = router;
 
   const { data } = useQuery(GET_PAGE_INFO, postDetailQueryOptions(slug));
+  const { data: postAdSettingsData } = useQuery(GET_POST_AD_SETTINGS, {
+    variables: { slug: typeof slug === "string" ? slug : "" },
+    errorPolicy: "all"
+  });
+  const postAdSettings = postAdSettingsData && postAdSettingsData.postAdSettings;
 
   const { post, podcasts } = data || {};
   const { categories, postDetails, title, excerpt, content, link } = post || {};
@@ -60,7 +69,7 @@ const Posts = props => {
           categories: categoryNames
         }}
       />
-      <Layout>
+      <Layout hideSidebarAd={Boolean(postAdSettings && postAdSettings.disableSidebarAd)}>
         <div className="col-md-12" style={{ background: "#eee" }}>
           {post && (
             <SinglePost
@@ -68,7 +77,8 @@ const Posts = props => {
                 post,
                 showShareIcons: true,
                 podcasts,
-                playingLive
+                playingLive,
+                adSettings: postAdSettings
               }}
             />
           )}

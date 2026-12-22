@@ -24,6 +24,8 @@ export default class extends Component {
       spotlightTitle = "Spotlight STL",
       railFirstOnMobile = false,
       children
+    ,
+      hideSidebarAd = false
     } = this.props;
     return (
       <section className="program-viewer">
@@ -40,7 +42,7 @@ export default class extends Component {
               <div className="clearfix">{children}</div>
             </div>
             <div className="col-lg-3 no-padding program-viewer-rail">
-              <SideNavigation railPromo={railPromo}>
+              <SideNavigation railPromo={railPromo} hideSidebarAd={hideSidebarAd}>
                 <div className="row">
                   <div className="col-lg-12 no-padding program-viewer-trending">
                     <TrendingNow
