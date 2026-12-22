@@ -296,7 +296,7 @@ export const Layout = props => {
     ? hecSiteSettingsLoading
     : newestVideosLoading;
   const trendingNowError = useCmsTrending ? undefined : newestVideosError;
-  const { children, showBottomNav, absContent, style } = props;
+  const { children, showBottomNav, absContent, style, hideSidebarAd = false } = props;
   const { liveVideos } = videos || [];
   let liveVideo = {};
   if (liveVideos && liveVideos.edges.length > 0) {
@@ -330,6 +330,7 @@ export const Layout = props => {
           trendingTitle={siteContent.trendingTitle}
           spotlightTitle={siteContent.spotlightTitle}
           railFirstOnMobile={siteContent.mobileRailFirst}
+          hideSidebarAd={hideSidebarAd}
         >
           {children}
           {showBottomNav && (

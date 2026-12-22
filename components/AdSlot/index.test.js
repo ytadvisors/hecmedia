@@ -9,7 +9,10 @@ import AdSlot, {
   AD_PLACEMENT_SLOTS,
   AD_TRACKING_ENABLED,
   AdSlotCard,
-  validateAdCreative
+  validateAdCreative,
+  parseImpressionId,
+  getAdTrackingEndpoint,
+  sendAdTrackingEvent
 } from "./index";
 import { SideNavigation } from "../SideNavigation";
 import ListOfPosts from "../ListOfPosts";
@@ -346,5 +349,72 @@ describe("HEC 3-placement layout integration", () => {
     expect(contentEl).toBeInTheDocument();
     const nodes = Array.from(container.querySelectorAll("*"));
     expect(nodes.indexOf(adEl)).toBeLessThan(nodes.indexOf(contentEl));
+  });
+});
+
+
+describe("First-party Advanced Ads Tracking transport", () => {
+  it("parses valid <adId>:<placementId>:<hexToken> impressionIds and rejects invalid values", () => {
+    expect(parseImpressionId("31177:31178:ff7d78b65241c04dc05c")).toEqual({
+      ad_id: 31177,
+      placement_id: 31178,
+      token: "ff7d78b65241c04dc05c"
+    });
+    expect(parseImpressionId("0:31178:ff7d78b65241c04dc05c")).toBeNull();
+    expect(parseImpressionId("31177:31178:short")).toBeNull();
+    expect(parseImpressionId("not-valid")).toBeNull();
+  });
+
+  it("derives first-party WordPress REST tracking endpoints and rejects invalid inputs", () => {
+    expect(
+      getAdTrackingEndpoint(
+        "impression",
+        "https://hec-wp-staging.ytadvisors.com/graphql"
+      )
+    ).toBe(
+      "https://hec-wp-staging.ytadvisors.com/wp-json/advanced-ads/v1/track/impression"
+    );
+    expect(
+      getAdTrackingEndpoint(
+        "click",
+        "https://hec-wp-staging.ytadvisors.com/graphql"
+      )
+    ).toBe(
+      "https://hec-wp-staging.ytadvisors.com/wp-json/advanced-ads/v1/track/click"
+    );
+    expect(getAdTrackingEndpoint("other", "https://hec-wp-staging.ytadvisors.com/graphql")).toBe("");
+    expect(getAdTrackingEndpoint("impression", "ftp://example.com/graphql")).toBe("");
+  });
+
+  it("sends minimal zero-PII text/plain POST with credentials=omit", () => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+    const ok = sendAdTrackingEvent(
+      "click",
+      { impressionId: "31177:31178:ff7d78b65241c04dc05c" },
+      {
+        graphqlUri: "https://hec-wp-staging.ytadvisors.com/graphql",
+        fetchImpl: fetchMock
+      }
+    );
+    expect(ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(
+      "https://hec-wp-staging.ytadvisors.com/wp-json/advanced-ads/v1/track/click"
+    );
+    expect(init.method).toBe("POST");
+    expect(init.credentials).toBe("omit");
+    expect(init.referrerPolicy).toBe("no-referrer");
+    expect(init.keepalive).toBe(true);
+    expect(init.headers["Content-Type"]).toBe("text/plain");
+    expect(JSON.parse(init.body)).toEqual({
+      events: [
+        {
+          ad_id: 31177,
+          placement_id: 31178,
+          token: "ff7d78b65241c04dc05c"
+        }
+      ]
+    });
   });
 });
