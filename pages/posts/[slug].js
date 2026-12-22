@@ -24,11 +24,34 @@ const Posts = props => {
   } = router;
 
   const { data } = useQuery(GET_PAGE_INFO, postDetailQueryOptions(slug));
-  const { data: postAdSettingsData } = useQuery(GET_POST_AD_SETTINGS, {
-    variables: { slug: typeof slug === "string" ? slug : "" },
-    errorPolicy: "all"
+  const activeSlug = typeof slug === "string" ? slug : "";
+  const {
+    data: postAdSettingsData,
+    loading: postAdSettingsLoading,
+    error: postAdSettingsError
+  } = useQuery(GET_POST_AD_SETTINGS, {
+    variables: { slug: activeSlug },
+    skip: !activeSlug,
+    fetchPolicy: "network-only",
+    errorPolicy: "none"
   });
-  const postAdSettings = postAdSettingsData && postAdSettingsData.postAdSettings;
+  // Fail closed: suppress both ad slots until settings resolve cleanly for the current slug (Kronos-GPT #321 c39410).
+  const settingsResolved = Boolean(
+    activeSlug &&
+      !postAdSettingsLoading &&
+      !postAdSettingsError &&
+      postAdSettingsData &&
+      postAdSettingsData.postAdSettings
+  );
+  const postAdSettings = settingsResolved
+    ? postAdSettingsData.postAdSettings
+    : {
+        disablePostAd: true,
+        disableSidebarAd: true,
+        positionMode: "default",
+        positionUnit: "percent",
+        positionValue: 33
+      };
 
   const { post, podcasts } = data || {};
   const { categories, postDetails, title, excerpt, content, link } = post || {};

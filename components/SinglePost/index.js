@@ -19,7 +19,8 @@ import {
   computeBlockIndexForPercent,
   normalizePostAdSettings,
   splitAtManualAdMarker,
-  splitTopLevelHtmlBlocks
+  splitTopLevelHtmlBlocks,
+  stripManualAdMarkers
 } from "../../lib/blogAdPlacement";
 
 const HEADER_IMAGE_SIZES = new Set(["small", "medium", "large", "full"]);
@@ -102,7 +103,7 @@ const BlogContentWithAd = ({ content, adSettings, postAd, className }) => {
   if (settings.disablePostAd) {
     return (
       <div className={className} data-media-verification="article-content">
-        <ReviewedContent as="div" content={content} />
+        <ReviewedContent as="div" content={stripManualAdMarkers(content)} />
       </div>
     );
   }
@@ -118,8 +119,11 @@ const BlogContentWithAd = ({ content, adSettings, postAd, className }) => {
           ad={postAd}
           className="hec-ad-slot--post hec-ad-slot--blog-manual"
         />
-        {manualSplit.after.trim() && (
-          <ReviewedContent as="div" content={manualSplit.after} />
+        {stripManualAdMarkers(manualSplit.after).trim() && (
+          <ReviewedContent
+            as="div"
+            content={stripManualAdMarkers(manualSplit.after)}
+          />
         )}
       </div>
     );

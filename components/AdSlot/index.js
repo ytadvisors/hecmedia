@@ -195,17 +195,34 @@ export const AdSlotCard = ({
     }
   };
 
+  const isInArticle =
+    typeof className === "string" && className.indexOf("hec-ad-slot--blog") !== -1;
+
   return (
     <aside
       className={`hec-ad-slot ${className}`.trim()}
       data-ad-slot={slot}
       data-ad-id={creative.id}
       aria-label={creative.label || creative.alt}
-      style={{
-        margin: "12px auto",
-        textAlign: "center",
-        maxWidth: creative.imageWidth ? `${creative.imageWidth}px` : "100%"
-      }}
+      style={
+        isInArticle
+          ? {
+              margin: "22px auto",
+              padding: "12px 10px",
+              textAlign: "center",
+              background: "#f8f9fa",
+              borderTop: "1px solid #d9dfe6",
+              borderBottom: "1px solid #d9dfe6",
+              maxWidth: creative.imageWidth
+                ? `${creative.imageWidth + 20}px`
+                : "100%"
+            }
+          : {
+              margin: "12px auto",
+              textAlign: "center",
+              maxWidth: creative.imageWidth ? `${creative.imageWidth}px` : "100%"
+            }
+      }
     >
       {creative.label && (
         <div
