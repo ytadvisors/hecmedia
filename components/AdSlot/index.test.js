@@ -26,6 +26,48 @@ const populatedMap = fixture.allPopulated.data.adPlacements.reduce(
   {}
 );
 
+// Stand-in for the browser's IntersectionObserver (jsdom has none).
+let observers = [];
+class MockIntersectionObserver {
+  constructor(callback, options) {
+    this.callback = callback;
+    this.options = options;
+    this.element = null;
+    observers.push(this);
+  }
+  observe(element) {
+    this.element = element;
+  }
+  disconnect() {
+    this.element = null;
+  }
+}
+
+function setAdVisibility(ratio) {
+  act(() => {
+    observers
+      .filter(observer => observer.element)
+      .forEach(observer =>
+        observer.callback([
+          {
+            target: observer.element,
+            isIntersecting: ratio > 0,
+            intersectionRatio: ratio
+          }
+        ])
+      );
+  });
+}
+
+beforeEach(() => {
+  observers = [];
+  window.IntersectionObserver = MockIntersectionObserver;
+});
+
+afterEach(() => {
+  delete window.IntersectionObserver;
+});
+
 function createMockApolloClient(responder) {
   const link = new ApolloLink(
     operation =>
@@ -177,6 +219,8 @@ describe("AdSlot contract & validation (#3153 / #3154)", () => {
       />
     );
 
+    expect(onImpression).not.toHaveBeenCalled();
+    setAdVisibility(0.5);
     expect(onImpression).toHaveBeenCalledTimes(1);
     expect(onImpression).toHaveBeenCalledWith({
       slot: AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS,
@@ -213,7 +257,67 @@ describe("AdSlot contract & validation (#3153 / #3154)", () => {
         onClick={onClick}
       />
     );
+    expect(onImpression).toHaveBeenCalledTimes(1);
+    setAdVisibility(0.5);
     expect(onImpression).toHaveBeenCalledTimes(2);
+  });
+
+  describe("impression at 50% visibility (#3321)", () => {
+    const renderAd = props => {
+      const onImpression = jest.fn();
+      render(
+        <AdSlot
+          slot={AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS}
+          ad={{
+            ...populatedMap.SIDEBAR_ABOVE_EDUCATORS,
+            impressionId: "imp-visible-1"
+          }}
+          trackingEnabled
+          onImpression={onImpression}
+          {...props}
+        />
+      );
+      return onImpression;
+    };
+
+    it("sends nothing below 50%", () => {
+      const onImpression = renderAd();
+      expect(observers).toHaveLength(1);
+      expect(observers[0].options.threshold).toBe(0.5);
+      setAdVisibility(0);
+      setAdVisibility(0.49);
+      expect(onImpression).not.toHaveBeenCalled();
+    });
+
+    it("sends exactly one at 50%", () => {
+      const onImpression = renderAd();
+      setAdVisibility(0.5);
+      expect(onImpression).toHaveBeenCalledTimes(1);
+    });
+
+    it("still has one after scrolling away and back", () => {
+      const onImpression = renderAd();
+      // Keep the callback, so a late event after disconnect is covered too.
+      const { callback } = observers[0];
+      setAdVisibility(0.5);
+      setAdVisibility(0);
+      setAdVisibility(1);
+      act(() => callback([{ isIntersecting: true, intersectionRatio: 1 }]));
+      expect(onImpression).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends nothing when tracking is disabled", () => {
+      const onImpression = renderAd({ trackingEnabled: false });
+      setAdVisibility(1);
+      expect(observers).toHaveLength(0);
+      expect(onImpression).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing when the browser cannot measure visibility", () => {
+      delete window.IntersectionObserver;
+      const onImpression = renderAd();
+      expect(onImpression).not.toHaveBeenCalled();
+    });
   });
 
   it("renders nothing when the connected GraphQL query fails", async () => {

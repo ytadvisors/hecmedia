@@ -31,6 +31,8 @@ export function isAllowedHttpUrl(value) {
   }
 }
 
+export const IMPRESSION_VISIBLE_RATIO = 0.5;
+
 const IMPRESSION_ID_RE = /^([1-9]\d*):(\d+):([a-f0-9]{16,64})$/i;
 
 export function parseImpressionId(impressionId) {
@@ -152,28 +154,43 @@ export const AdSlotCard = ({
 }) => {
   const creative = validateAdCreative(ad, trackingEnabled);
   const lastImpressedKeyRef = useRef(null);
+  const adRef = useRef(null);
+  const onImpressionRef = useRef(onImpression);
+  onImpressionRef.current = onImpression;
+  const adId = creative ? creative.id : null;
+  const impressionId = creative ? creative.impressionId : null;
 
+  // One impression per impression id, sent when the ad first reaches 50%
+  // visibility. Without IntersectionObserver nothing is sent, because we
+  // could not show that the ad was seen.
   useEffect(() => {
-    if (!trackingEnabled || !creative || !creative.impressionId) {
-      return;
-    }
-    const key = `${slot}:${creative.id}:${creative.impressionId}`;
-    if (lastImpressedKeyRef.current === key) {
-      return;
-    }
-    lastImpressedKeyRef.current = key;
-    if (typeof onImpression === "function") {
-      onImpression({
-        slot,
-        adId: creative.id,
-        impressionId: creative.impressionId
-      });
-    } else {
-      sendAdTrackingEvent("impression", {
-        impressionId: creative.impressionId
-      });
-    }
-  }, [trackingEnabled, slot, creative, onImpression]);
+    const node = adRef.current;
+    if (!trackingEnabled || !impressionId || !node) return undefined;
+    if (typeof window.IntersectionObserver !== "function") return undefined;
+    const key = `${slot}:${adId}:${impressionId}`;
+    if (lastImpressedKeyRef.current === key) return undefined;
+
+    const observer = new window.IntersectionObserver(
+      entries => {
+        const inView = entries.some(
+          entry =>
+            entry.isIntersecting &&
+            entry.intersectionRatio >= IMPRESSION_VISIBLE_RATIO
+        );
+        if (!inView || lastImpressedKeyRef.current === key) return;
+        lastImpressedKeyRef.current = key;
+        observer.disconnect();
+        if (typeof onImpressionRef.current === "function") {
+          onImpressionRef.current({ slot, adId, impressionId });
+        } else {
+          sendAdTrackingEvent("impression", { impressionId });
+        }
+      },
+      { threshold: IMPRESSION_VISIBLE_RATIO }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [trackingEnabled, slot, adId, impressionId]);
 
   if (!creative) return null;
 
@@ -200,6 +217,7 @@ export const AdSlotCard = ({
 
   return (
     <aside
+      ref={adRef}
       className={`hec-ad-slot ${className}`.trim()}
       data-ad-slot={slot}
       data-ad-id={creative.id}
