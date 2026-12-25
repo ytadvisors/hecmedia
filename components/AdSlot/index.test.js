@@ -35,9 +35,11 @@ class MockIntersectionObserver {
     this.element = null;
     observers.push(this);
   }
+
   observe(element) {
     this.element = element;
   }
+
   disconnect() {
     this.element = null;
   }
@@ -316,6 +318,8 @@ describe("AdSlot contract & validation (#3153 / #3154)", () => {
     it("sends nothing when the browser cannot measure visibility", () => {
       delete window.IntersectionObserver;
       const onImpression = renderAd();
+      const { alt } = populatedMap.SIDEBAR_ABOVE_EDUCATORS;
+      expect(screen.getByAltText(alt)).toBeInTheDocument();
       expect(onImpression).not.toHaveBeenCalled();
     });
   });
