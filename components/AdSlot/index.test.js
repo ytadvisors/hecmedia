@@ -130,6 +130,7 @@ describe("AdSlot contract & validation (#3153 / #3154)", () => {
   it("rejects missing/disallowed labels, missing alt, and non-http(s) URLs by returning null", () => {
     const valid = populatedMap.SIDEBAR_ABOVE_EDUCATORS;
     expect(validateAdCreative({ ...valid, label: "" })).toBeNull();
+    expect(validateAdCreative({ ...valid, label: "   " })).toBeNull();
     expect(validateAdCreative({ ...valid, label: "Advertisement" })).toBeNull();
     expect(validateAdCreative({ ...valid, alt: "   " })).toBeNull();
     expect(
@@ -151,25 +152,46 @@ describe("AdSlot contract & validation (#3153 / #3154)", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("renders cleanly with no external label when GraphQL label is explicitly null (None selected in WP)", () => {
-    const valid = {
-      ...populatedMap.HOMEPAGE_AFTER_VIDEOS,
-      label: null
-    };
-    const normalized = validateAdCreative(valid);
-    expect(normalized).not.toBeNull();
-    expect(normalized.label).toBeNull();
+  it("renders no image and no link in any slot when the label is missing, null, blank or invalid (#3154)", () => {
+    const valid = populatedMap.HOMEPAGE_AFTER_VIDEOS;
+    expect(validateAdCreative(valid)).not.toBeNull();
+    const missing = { ...valid };
+    delete missing.label;
+    const unlabelled = [
+      missing,
+      { ...valid, label: null },
+      { ...valid, label: "" },
+      { ...valid, label: "   " },
+      { ...valid, label: "None" },
+      { ...valid, label: "Advertisement" },
+      { ...valid, label: 42 }
+    ];
+    Object.values(AD_PLACEMENT_SLOTS).forEach(slot => {
+      unlabelled.forEach(ad => {
+        expect(validateAdCreative(ad)).toBeNull();
+        const { container, unmount } = render(<AdSlot slot={slot} ad={ad} />);
+        expect(container.querySelector("img")).toBeNull();
+        expect(container.querySelector("a")).toBeNull();
+        expect(container.firstChild).toBeNull();
+        unmount();
+      });
+    });
+  });
 
-    const { container } = render(
-      <AdSlot slot={AD_PLACEMENT_SLOTS.HOMEPAGE_AFTER_VIDEOS} ad={valid} />
-    );
-    const aside = container.querySelector(
-      '[data-ad-slot="HOMEPAGE_AFTER_VIDEOS"]'
-    );
-    expect(aside).toBeInTheDocument();
-    expect(aside).toHaveAttribute("aria-label", valid.alt);
-    expect(container.querySelector(".hec-ad-slot__label")).toBeNull();
-    expect(screen.getByAltText(valid.alt)).toBeInTheDocument();
+  it("keeps every allowed label visible next to its ad (#3154)", () => {
+    const valid = populatedMap.HOMEPAGE_AFTER_VIDEOS;
+    ["Sponsored", "Underwriter", "Supported"].forEach(label => {
+      const { container, unmount } = render(
+        <AdSlot
+          slot={AD_PLACEMENT_SLOTS.HOMEPAGE_AFTER_VIDEOS}
+          ad={{ ...valid, label }}
+        />
+      );
+      expect(screen.getByText(label)).toBeVisible();
+      expect(container.querySelector("img")).not.toBeNull();
+      expect(container.querySelector("a")).not.toBeNull();
+      unmount();
+    });
   });
 
   it("ships with ad tracking disabled by default and fires zero impression or click callbacks", () => {

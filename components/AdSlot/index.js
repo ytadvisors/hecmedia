@@ -108,16 +108,15 @@ export function validateAdCreative(ad, trackingEnabled = AD_TRACKING_ENABLED) {
   const id = typeof ad.id === "string" ? ad.id.trim() : "";
   const alt = typeof ad.alt === "string" ? ad.alt.trim() : "";
   let label = "";
-  if (ad.label === null) {
-    label = null;
-  } else if (typeof ad.label === "string") {
+  if (typeof ad.label === "string") {
     label = ad.label.trim();
   }
   const imageUrl = typeof ad.imageUrl === "string" ? ad.imageUrl.trim() : "";
   const targetUrl = typeof ad.targetUrl === "string" ? ad.targetUrl.trim() : "";
 
   if (!id || !alt) return null;
-  if (label !== null && !ALLOWED_AD_LABELS.has(label)) return null;
+  // An ad with no valid visible label must not render at all (#3154).
+  if (!label || !ALLOWED_AD_LABELS.has(label)) return null;
   if (!isAllowedHttpUrl(imageUrl) || !isAllowedHttpUrl(targetUrl)) return null;
 
   const imageWidth =
