@@ -9,6 +9,7 @@ import {
   getWordPressMediaFallbackUrl,
   rewritePublicMediaHtml
 } from "../../../lib/mediaUrl";
+import { combineSectionSamples } from "../../../scripts/mediaSamples";
 import { executeQuery } from "../support/graphqlClient";
 
 const describeMediaAssets =
@@ -101,7 +102,7 @@ describeMediaAssets("Production media assets", () => {
     const [layoutResult, categoryResult] = await Promise.all([
       executeQuery(GET_LAYOUT),
       executeQuery(GET_CATEGORY_INFO, {
-        category: "two_on_the_aisle",
+        category: "two-on-the-aisle",
         cursor: ""
       })
     ]);
@@ -130,13 +131,10 @@ describeMediaAssets("Production media assets", () => {
         title: `Two on the Aisle: ${post.title}`,
         url: getPostImgSrc(post, "small")
       }));
-    const candidates = [...spotlight, ...category].filter(
-      candidate => candidate.url
-    );
-    const uniqueCandidates = candidates.filter(
-      (candidate, index) =>
-        candidates.findIndex(item => item.url === candidate.url) === index
-    );
+    const uniqueCandidates = combineSectionSamples([
+      { name: "Spotlight", samples: spotlight },
+      { name: "Two on the Aisle", samples: category }
+    ]);
 
     expect(uniqueCandidates.length).toBeGreaterThanOrEqual(5);
     const publicArchiveCandidates = uniqueCandidates.filter(candidate =>
