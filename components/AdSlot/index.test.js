@@ -9,7 +9,10 @@ import AdSlot, {
   AD_PLACEMENT_SLOTS,
   AD_TRACKING_ENABLED,
   AdSlotCard,
-  validateAdCreative
+  validateAdCreative,
+  parseImpressionId,
+  getAdTrackingEndpoint,
+  sendAdTrackingEvent
 } from "./index";
 import { SideNavigation } from "../SideNavigation";
 import ListOfPosts from "../ListOfPosts";
@@ -22,6 +25,50 @@ const populatedMap = fixture.allPopulated.data.adPlacements.reduce(
   },
   {}
 );
+
+// Stand-in for the browser's IntersectionObserver (jsdom has none).
+let observers = [];
+class MockIntersectionObserver {
+  constructor(callback, options) {
+    this.callback = callback;
+    this.options = options;
+    this.element = null;
+    observers.push(this);
+  }
+
+  observe(element) {
+    this.element = element;
+  }
+
+  disconnect() {
+    this.element = null;
+  }
+}
+
+function setAdVisibility(ratio) {
+  act(() => {
+    observers
+      .filter(observer => observer.element)
+      .forEach(observer =>
+        observer.callback([
+          {
+            target: observer.element,
+            isIntersecting: ratio > 0,
+            intersectionRatio: ratio
+          }
+        ])
+      );
+  });
+}
+
+beforeEach(() => {
+  observers = [];
+  window.IntersectionObserver = MockIntersectionObserver;
+});
+
+afterEach(() => {
+  delete window.IntersectionObserver;
+});
 
 function createMockApolloClient(responder) {
   const link = new ApolloLink(
@@ -83,6 +130,7 @@ describe("AdSlot contract & validation (#3153 / #3154)", () => {
   it("rejects missing/disallowed labels, missing alt, and non-http(s) URLs by returning null", () => {
     const valid = populatedMap.SIDEBAR_ABOVE_EDUCATORS;
     expect(validateAdCreative({ ...valid, label: "" })).toBeNull();
+    expect(validateAdCreative({ ...valid, label: "   " })).toBeNull();
     expect(validateAdCreative({ ...valid, label: "Advertisement" })).toBeNull();
     expect(validateAdCreative({ ...valid, alt: "   " })).toBeNull();
     expect(
@@ -104,25 +152,46 @@ describe("AdSlot contract & validation (#3153 / #3154)", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("renders cleanly with no external label when GraphQL label is explicitly null (None selected in WP)", () => {
-    const valid = {
-      ...populatedMap.HOMEPAGE_AFTER_VIDEOS,
-      label: null
-    };
-    const normalized = validateAdCreative(valid);
-    expect(normalized).not.toBeNull();
-    expect(normalized.label).toBeNull();
+  it("renders no image and no link in any slot when the label is missing, null, blank or invalid (#3154)", () => {
+    const valid = populatedMap.HOMEPAGE_AFTER_VIDEOS;
+    expect(validateAdCreative(valid)).not.toBeNull();
+    const missing = { ...valid };
+    delete missing.label;
+    const unlabelled = [
+      missing,
+      { ...valid, label: null },
+      { ...valid, label: "" },
+      { ...valid, label: "   " },
+      { ...valid, label: "None" },
+      { ...valid, label: "Advertisement" },
+      { ...valid, label: 42 }
+    ];
+    Object.values(AD_PLACEMENT_SLOTS).forEach(slot => {
+      unlabelled.forEach(ad => {
+        expect(validateAdCreative(ad)).toBeNull();
+        const { container, unmount } = render(<AdSlot slot={slot} ad={ad} />);
+        expect(container.querySelector("img")).toBeNull();
+        expect(container.querySelector("a")).toBeNull();
+        expect(container.firstChild).toBeNull();
+        unmount();
+      });
+    });
+  });
 
-    const { container } = render(
-      <AdSlot slot={AD_PLACEMENT_SLOTS.HOMEPAGE_AFTER_VIDEOS} ad={valid} />
-    );
-    const aside = container.querySelector(
-      '[data-ad-slot="HOMEPAGE_AFTER_VIDEOS"]'
-    );
-    expect(aside).toBeInTheDocument();
-    expect(aside).toHaveAttribute("aria-label", valid.alt);
-    expect(container.querySelector(".hec-ad-slot__label")).toBeNull();
-    expect(screen.getByAltText(valid.alt)).toBeInTheDocument();
+  it("keeps every allowed label visible next to its ad (#3154)", () => {
+    const valid = populatedMap.HOMEPAGE_AFTER_VIDEOS;
+    ["Sponsored", "Underwriter", "Supported"].forEach(label => {
+      const { container, unmount } = render(
+        <AdSlot
+          slot={AD_PLACEMENT_SLOTS.HOMEPAGE_AFTER_VIDEOS}
+          ad={{ ...valid, label }}
+        />
+      );
+      expect(screen.getByText(label)).toBeVisible();
+      expect(container.querySelector("img")).not.toBeNull();
+      expect(container.querySelector("a")).not.toBeNull();
+      unmount();
+    });
   });
 
   it("ships with ad tracking disabled by default and fires zero impression or click callbacks", () => {
@@ -174,6 +243,8 @@ describe("AdSlot contract & validation (#3153 / #3154)", () => {
       />
     );
 
+    expect(onImpression).not.toHaveBeenCalled();
+    setAdVisibility(0.5);
     expect(onImpression).toHaveBeenCalledTimes(1);
     expect(onImpression).toHaveBeenCalledWith({
       slot: AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS,
@@ -210,7 +281,69 @@ describe("AdSlot contract & validation (#3153 / #3154)", () => {
         onClick={onClick}
       />
     );
+    expect(onImpression).toHaveBeenCalledTimes(1);
+    setAdVisibility(0.5);
     expect(onImpression).toHaveBeenCalledTimes(2);
+  });
+
+  describe("impression at 50% visibility (#3321)", () => {
+    const renderAd = props => {
+      const onImpression = jest.fn();
+      render(
+        <AdSlot
+          slot={AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS}
+          ad={{
+            ...populatedMap.SIDEBAR_ABOVE_EDUCATORS,
+            impressionId: "imp-visible-1"
+          }}
+          trackingEnabled
+          onImpression={onImpression}
+          {...props}
+        />
+      );
+      return onImpression;
+    };
+
+    it("sends nothing below 50%", () => {
+      const onImpression = renderAd();
+      expect(observers).toHaveLength(1);
+      expect(observers[0].options.threshold).toBe(0.5);
+      setAdVisibility(0);
+      setAdVisibility(0.49);
+      expect(onImpression).not.toHaveBeenCalled();
+    });
+
+    it("sends exactly one at 50%", () => {
+      const onImpression = renderAd();
+      setAdVisibility(0.5);
+      expect(onImpression).toHaveBeenCalledTimes(1);
+    });
+
+    it("still has one after scrolling away and back", () => {
+      const onImpression = renderAd();
+      // Keep the callback, so a late event after disconnect is covered too.
+      const { callback } = observers[0];
+      setAdVisibility(0.5);
+      setAdVisibility(0);
+      setAdVisibility(1);
+      act(() => callback([{ isIntersecting: true, intersectionRatio: 1 }]));
+      expect(onImpression).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends nothing when tracking is disabled", () => {
+      const onImpression = renderAd({ trackingEnabled: false });
+      setAdVisibility(1);
+      expect(observers).toHaveLength(0);
+      expect(onImpression).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing when the browser cannot measure visibility", () => {
+      delete window.IntersectionObserver;
+      const onImpression = renderAd();
+      const { alt } = populatedMap.SIDEBAR_ABOVE_EDUCATORS;
+      expect(screen.getByAltText(alt)).toBeInTheDocument();
+      expect(onImpression).not.toHaveBeenCalled();
+    });
   });
 
   it("renders nothing when the connected GraphQL query fails", async () => {
@@ -346,5 +479,72 @@ describe("HEC 3-placement layout integration", () => {
     expect(contentEl).toBeInTheDocument();
     const nodes = Array.from(container.querySelectorAll("*"));
     expect(nodes.indexOf(adEl)).toBeLessThan(nodes.indexOf(contentEl));
+  });
+});
+
+
+describe("First-party Advanced Ads Tracking transport", () => {
+  it("parses valid <adId>:<placementId>:<hexToken> impressionIds and rejects invalid values", () => {
+    expect(parseImpressionId("31177:31178:ff7d78b65241c04dc05c")).toEqual({
+      ad_id: 31177,
+      placement_id: 31178,
+      token: "ff7d78b65241c04dc05c"
+    });
+    expect(parseImpressionId("0:31178:ff7d78b65241c04dc05c")).toBeNull();
+    expect(parseImpressionId("31177:31178:short")).toBeNull();
+    expect(parseImpressionId("not-valid")).toBeNull();
+  });
+
+  it("derives first-party WordPress REST tracking endpoints and rejects invalid inputs", () => {
+    expect(
+      getAdTrackingEndpoint(
+        "impression",
+        "https://hec-wp-staging.ytadvisors.com/graphql"
+      )
+    ).toBe(
+      "https://hec-wp-staging.ytadvisors.com/wp-json/advanced-ads/v1/track/impression"
+    );
+    expect(
+      getAdTrackingEndpoint(
+        "click",
+        "https://hec-wp-staging.ytadvisors.com/graphql"
+      )
+    ).toBe(
+      "https://hec-wp-staging.ytadvisors.com/wp-json/advanced-ads/v1/track/click"
+    );
+    expect(getAdTrackingEndpoint("other", "https://hec-wp-staging.ytadvisors.com/graphql")).toBe("");
+    expect(getAdTrackingEndpoint("impression", "ftp://example.com/graphql")).toBe("");
+  });
+
+  it("sends minimal zero-PII text/plain POST with credentials=omit", () => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+    const ok = sendAdTrackingEvent(
+      "click",
+      { impressionId: "31177:31178:ff7d78b65241c04dc05c" },
+      {
+        graphqlUri: "https://hec-wp-staging.ytadvisors.com/graphql",
+        fetchImpl: fetchMock
+      }
+    );
+    expect(ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(
+      "https://hec-wp-staging.ytadvisors.com/wp-json/advanced-ads/v1/track/click"
+    );
+    expect(init.method).toBe("POST");
+    expect(init.credentials).toBe("omit");
+    expect(init.referrerPolicy).toBe("no-referrer");
+    expect(init.keepalive).toBe(true);
+    expect(init.headers["Content-Type"]).toBe("text/plain");
+    expect(JSON.parse(init.body)).toEqual({
+      events: [
+        {
+          ad_id: 31177,
+          placement_id: 31178,
+          token: "ff7d78b65241c04dc05c"
+        }
+      ]
+    });
   });
 });

@@ -44,18 +44,25 @@ export const getPublicRailPromoUrl = sourceUrl => {
   }
 };
 
-export const SideNavigation = ({ children, railPromo, sidebarAd }) => {
+export const SideNavigation = ({
+  children,
+  railPromo,
+  sidebarAd,
+  hideSidebarAd = false
+}) => {
   const image = railPromo && railPromo.image;
   const publicSource =
     image && getPublicMediaUrl(getPublicRailPromoUrl(image.sourceUrl));
 
   return (
     <section className="side-navigation">
-      <AdSlot
-        slot={AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS}
-        ad={sidebarAd}
-        className="hec-ad-slot--sidebar"
-      />
+      {!hideSidebarAd && (
+        <AdSlot
+          slot={AD_PLACEMENT_SLOTS.SIDEBAR_ABOVE_EDUCATORS}
+          ad={sidebarAd}
+          className="hec-ad-slot--sidebar"
+        />
+      )}
       {image && image.sourceUrl && railPromo.url && (
         <a className="rail-promo" href={railPromo.url}>
           <MediaImage
@@ -73,11 +80,20 @@ export const SideNavigation = ({ children, railPromo, sidebarAd }) => {
   );
 };
 
-export default ({ children, railPromo: configuredRailPromo, sidebarAd }) => {
+export default ({
+  children,
+  railPromo: configuredRailPromo,
+  sidebarAd,
+  hideSidebarAd = false
+}) => {
   const railPromo = configuredRailPromo || DEFAULT_RAIL_PROMO;
 
   return (
-    <SideNavigation railPromo={railPromo} sidebarAd={sidebarAd}>
+    <SideNavigation
+      railPromo={railPromo}
+      sidebarAd={sidebarAd}
+      hideSidebarAd={hideSidebarAd}
+    >
       {children}
     </SideNavigation>
   );

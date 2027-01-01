@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import moment from "moment";
 import { useQuery } from "@apollo/react-hooks";
 import $ from "jquery";
@@ -14,12 +14,162 @@ import PodcastLinks from "../PodcastLinks";
 import { modernWpGraphqlEnabled } from "../../lib/stagingCompatibility";
 import ReviewedContent from "../ReviewedContent";
 import AdSlot, { AD_PLACEMENT_SLOTS } from "../AdSlot";
+import {
+  computeBlockIndexForInches,
+  computeBlockIndexForPercent,
+  normalizePostAdSettings,
+  splitAtManualAdMarker,
+  splitTopLevelHtmlBlocks,
+  stripManualAdMarkers
+} from "../../lib/blogAdPlacement";
 
 const HEADER_IMAGE_SIZES = new Set(["small", "medium", "large", "full"]);
 
 export const resolveHeaderImageSize = data => {
   const value = data && data.post && data.post.headerImageSize;
   return HEADER_IMAGE_SIZES.has(value) ? value : "full";
+};
+
+
+const BlogContentWithAd = ({ content, adSettings, postAd, className }) => {
+  const settings = useMemo(() => normalizePostAdSettings(adSettings), [
+    adSettings
+  ]);
+  const manualSplit = useMemo(() => splitAtManualAdMarker(content), [content]);
+  const blocks = useMemo(
+    () => (manualSplit ? [] : splitTopLevelHtmlBlocks(content)),
+    [content, manualSplit]
+  );
+
+  const initialSplitIndex = useMemo(() => {
+    if (blocks.length === 0) return 0;
+    if (settings.positionUnit === "inches") {
+      return settings.positionValue <= 0
+        ? 0
+        : computeBlockIndexForPercent(blocks.length, 33);
+    }
+    return computeBlockIndexForPercent(blocks.length, settings.positionValue);
+  }, [blocks.length, settings.positionUnit, settings.positionValue]);
+
+  const [splitIndex, setSplitIndex] = useState(initialSplitIndex);
+  const beforeRef = useRef(null);
+  const afterRef = useRef(null);
+
+  useEffect(() => {
+    setSplitIndex(initialSplitIndex);
+  }, [initialSplitIndex]);
+
+  useEffect(() => {
+    if (
+      settings.disablePostAd ||
+      manualSplit ||
+      settings.positionUnit !== "inches" ||
+      blocks.length === 0
+    ) {
+      return;
+    }
+    if (settings.positionValue <= 0) {
+      setSplitIndex(0);
+      return;
+    }
+    const beforeRoot =
+      beforeRef.current && beforeRef.current.firstElementChild
+        ? beforeRef.current.firstElementChild
+        : beforeRef.current;
+    const afterRoot =
+      afterRef.current && afterRef.current.firstElementChild
+        ? afterRef.current.firstElementChild
+        : afterRef.current;
+    const beforeEls = beforeRoot ? Array.from(beforeRoot.children) : [];
+    const afterEls = afterRoot ? Array.from(afterRoot.children) : [];
+    const heights = [...beforeEls, ...afterEls]
+      .filter(el => el && el.tagName !== "SCRIPT" && el.tagName !== "STYLE")
+      .map(el => el.offsetHeight || 0);
+    if (heights.length > 0) {
+      const nextIdx = computeBlockIndexForInches(
+        heights,
+        settings.positionValue
+      );
+      setSplitIndex(Math.min(blocks.length, nextIdx));
+    }
+  }, [
+    blocks.length,
+    manualSplit,
+    settings.disablePostAd,
+    settings.positionUnit,
+    settings.positionValue
+  ]);
+
+  if (settings.disablePostAd) {
+    return (
+      <div className={className} data-media-verification="article-content">
+        <ReviewedContent as="div" content={stripManualAdMarkers(content)} />
+      </div>
+    );
+  }
+
+  if (manualSplit) {
+    return (
+      <div className={className} data-media-verification="article-content">
+        {manualSplit.before.trim() && (
+          <ReviewedContent as="div" content={manualSplit.before} />
+        )}
+        <AdSlot
+          slot={AD_PLACEMENT_SLOTS.POST_VIDEO_UNDER_HERO}
+          ad={postAd}
+          className="hec-ad-slot--post hec-ad-slot--blog-manual"
+        />
+        {stripManualAdMarkers(manualSplit.after).trim() && (
+          <ReviewedContent
+            as="div"
+            content={stripManualAdMarkers(manualSplit.after)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  if (blocks.length === 0) {
+    return (
+      <div className={className} data-media-verification="article-content">
+        <AdSlot
+          slot={AD_PLACEMENT_SLOTS.POST_VIDEO_UNDER_HERO}
+          ad={postAd}
+          className="hec-ad-slot--post"
+        />
+        <ReviewedContent as="div" content={content} />
+      </div>
+    );
+  }
+
+  const clampedSplit = Math.min(blocks.length, Math.max(0, splitIndex));
+  const beforeHtml = blocks.slice(0, clampedSplit).join("");
+  const afterHtml = blocks.slice(clampedSplit).join("");
+
+  return (
+    <div
+      className={className}
+      data-media-verification="article-content"
+      data-blog-ad-unit={settings.positionUnit}
+      data-blog-ad-value={String(settings.positionValue)}
+    >
+      {beforeHtml && (
+        <div ref={beforeRef} className="hec-blog-content-before">
+          <ReviewedContent as="div" content={beforeHtml} />
+        </div>
+      )}
+      <AdSlot
+        slot={AD_PLACEMENT_SLOTS.POST_VIDEO_UNDER_HERO}
+        ad={postAd}
+        className="hec-ad-slot--post hec-ad-slot--blog"
+      />
+      {afterHtml && (
+        <div ref={afterRef} className="hec-blog-content-after">
+          <ReviewedContent as="div" content={afterHtml} />
+        </div>
+      )}
+    </div>
+  );
 };
 
 const SinglePost = props => {
@@ -30,7 +180,8 @@ const SinglePost = props => {
     hideTitle,
     classes,
     podcasts,
-    postAd
+    postAd,
+    adSettings
   } = props;
 
   const { slug, postDetails: { pollForUpdates } = {} } = post || {};
@@ -230,18 +381,30 @@ const SinglePost = props => {
           )}
         </div>
       )}
-      <AdSlot
-        slot={AD_PLACEMENT_SLOTS.POST_VIDEO_UNDER_HERO}
-        ad={postAd}
-        className="hec-ad-slot--post"
-      />
+      {Boolean(youtubeId || vimeoId || embedUrl) &&
+        !(adSettings && adSettings.disablePostAd) && (
+          <AdSlot
+            slot={AD_PLACEMENT_SLOTS.POST_VIDEO_UNDER_HERO}
+            ad={postAd}
+            className="hec-ad-slot--post"
+          />
+        )}
       {showPodcasts && <PodcastLinks podcasts={podcasts} />}
-      <div
-        className={`blog-content ${(classes && classes.content) || ""}`}
-        data-media-verification="article-content"
-      >
-        <ReviewedContent as="div" content={content} />
-      </div>
+      {youtubeId || vimeoId || embedUrl ? (
+        <div
+          className={`blog-content ${(classes && classes.content) || ""}`}
+          data-media-verification="article-content"
+        >
+          <ReviewedContent as="div" content={content} />
+        </div>
+      ) : (
+        <BlogContentWithAd
+          content={content}
+          adSettings={adSettings}
+          postAd={postAd}
+          className={`blog-content ${(classes && classes.content) || ""}`}
+        />
+      )}
     </section>
   );
 };

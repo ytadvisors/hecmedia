@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { connect } from "react-redux";
 import { useQuery } from "@apollo/react-hooks";
 import { Router } from "../../routes";
@@ -34,8 +34,11 @@ import {
   topbarCtasFromHeaderActionsMenu
 } from "../../lib/stagingCompatibility";
 import { fetchMenuBySlug } from "../../lib/wpMenuRest";
+import RequestTimeContext from "../../lib/requestTime";
 
 import { BasicModal } from "../Modals";
+
+const MAX_REQUEST_TIME_AGE_MS = 60 * 1000;
 
 export const Layout = props => {
   const { pageForm: { search: { values } = {} } = {}, dispatch } = props;
@@ -52,6 +55,20 @@ export const Layout = props => {
     }
   };
 
+  // Server passes and hydration share the request time. After mount, switch to
+  // the browser clock only when that time is stale (a cached page), so a fresh
+  // page does not repeat the live video query.
+  const requestTime = useContext(RequestTimeContext);
+  const [initialTime] = useState(() => Date.now());
+  const [browserTime, setBrowserTime] = useState(null);
+  useEffect(() => {
+    const now = Date.now();
+    const isStale =
+      Math.abs(now - (requestTime || initialTime)) > MAX_REQUEST_TIME_AGE_MS;
+    setBrowserTime(isStale ? now : null);
+  }, [requestTime, initialTime]);
+  const liveVideoTime = browserTime || requestTime || initialTime;
+
   // Format current time in America/Chicago (Central Time) to match WordPress ACF
   // display_date / end_date wall-clock values regardless of SSR UTC or viewer TZ.
   const currentDate = (() => {
@@ -65,7 +82,7 @@ export const Layout = props => {
       second: "2-digit",
       hour12: false
     })
-      .formatToParts(new Date())
+      .formatToParts(new Date(liveVideoTime))
       .reduce((acc, part) => {
         acc[part.type] = part.value;
         return acc;
@@ -296,7 +313,7 @@ export const Layout = props => {
     ? hecSiteSettingsLoading
     : newestVideosLoading;
   const trendingNowError = useCmsTrending ? undefined : newestVideosError;
-  const { children, showBottomNav, absContent, style } = props;
+  const { children, showBottomNav, absContent, style, hideSidebarAd = false } = props;
   const { liveVideos } = videos || [];
   let liveVideo = {};
   if (liveVideos && liveVideos.edges.length > 0) {
@@ -330,6 +347,7 @@ export const Layout = props => {
           trendingTitle={siteContent.trendingTitle}
           spotlightTitle={siteContent.spotlightTitle}
           railFirstOnMobile={siteContent.mobileRailFirst}
+          hideSidebarAd={hideSidebarAd}
         >
           {children}
           {showBottomNav && (

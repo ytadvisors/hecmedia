@@ -9,7 +9,8 @@ export default ({
   children,
   videoCallback,
   isLiveVideo,
-  postAd
+  postAd,
+  adSettings
 }) => {
   const shareTitle = `Check out "${title}"`;
   const containerStyle = isLiveVideo
@@ -36,11 +37,13 @@ export default ({
         videoCallback={videoCallback}
         isLiveVideo={isLiveVideo}
       />
-      <AdSlot
-        slot={AD_PLACEMENT_SLOTS.POST_VIDEO_UNDER_HERO}
-        ad={postAd}
-        className="hec-ad-slot--post"
-      />
+      {!(adSettings && adSettings.disablePostAd) && (
+        <AdSlot
+          slot={AD_PLACEMENT_SLOTS.POST_VIDEO_UNDER_HERO}
+          ad={postAd}
+          className="hec-ad-slot--post"
+        />
+      )}
       <div className="row share-link-container">
         <div className="pull-left">{children}</div>
         <div className="pull-right">
