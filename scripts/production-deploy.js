@@ -479,7 +479,40 @@ function configureProductionDistribution(
   return next;
 }
 
-function configureSanitizedRollback(config, rollbackVersionArn) {
+function findApiBehavior(config) {
+  return ((config.CacheBehaviors && config.CacheBehaviors.Items) || []).find(
+    behavior => behavior.PathPattern === API_PATH
+  );
+}
+
+// Automatic rollback passes the saved pre-deploy config, so the newsletter rule
+// returns exactly as it was. Manual rollback has no saved config: it keeps the
+// live rule's settings, or rebuilds the rule, on the authorized version.
+function rollbackApiBehavior(config, apiVersionArn, baselineConfig) {
+  if (apiVersionArn === "none") return null;
+  assertVersionArn(apiVersionArn, API_FUNCTION_ARN);
+  if (baselineConfig) {
+    const saved = findApiBehavior(baselineConfig);
+    if (!saved) {
+      throw new Error("Saved baseline has no newsletter API behavior.");
+    }
+    return clone(saved);
+  }
+  const rebuilt = apiBehavior(config.DefaultCacheBehavior, apiVersionArn);
+  const live = findApiBehavior(config);
+  if (!live) return rebuilt;
+  return {
+    ...clone(live),
+    LambdaFunctionAssociations: rebuilt.LambdaFunctionAssociations
+  };
+}
+
+function configureSanitizedRollback(
+  config,
+  rollbackVersionArn,
+  apiVersionArn,
+  baselineConfig
+) {
   assertVersionArn(rollbackVersionArn, DEFAULT_FUNCTION_ARN);
   const next = configureSsrCacheTtl(config, 60);
   const nextDataBehavior = next.CacheBehaviors.Items.find(
@@ -494,6 +527,14 @@ function configureSanitizedRollback(config, rollbackVersionArn) {
   }
   const existing = (next.CacheBehaviors && next.CacheBehaviors.Items) || [];
   const kept = existing.filter(behavior => behavior.PathPattern !== API_PATH);
+  const restoredApi = rollbackApiBehavior(next, apiVersionArn, baselineConfig);
+  if (restoredApi) {
+    const ordered = (baselineConfig || next).CacheBehaviors.Items;
+    const position = ordered.findIndex(
+      behavior => behavior.PathPattern === API_PATH
+    );
+    kept.splice(Math.max(position, 0), 0, restoredApi);
+  }
   next.CacheBehaviors = { Quantity: kept.length, Items: kept };
   return next;
 }
@@ -1347,12 +1388,19 @@ function writeEvidence(state) {
   fs.writeFileSync(EVIDENCE_PATH, JSON.stringify(state, null, 2));
 }
 
-function applySanitizedRollback(state, rollbackVersionArn) {
+function applySanitizedRollback(
+  state,
+  rollbackVersionArn,
+  apiVersionArn,
+  baselineConfig
+) {
   const nextState = { ...state };
   const current = getDistributionConfig();
   const rollbackConfig = configureSanitizedRollback(
     current.DistributionConfig,
-    rollbackVersionArn
+    rollbackVersionArn,
+    apiVersionArn,
+    baselineConfig
   );
   const rollbackPath = path.join(
     RELEASE_DIR,
@@ -1360,6 +1408,20 @@ function applySanitizedRollback(state, rollbackVersionArn) {
   );
   updateDistribution(rollbackConfig, current.ETag, rollbackPath);
   nextState.rollback_invalidation_id = invalidate(["/*"]);
+  const restored = getDistributionConfig();
+  assertDistributionContract(
+    restored.DistributionConfig,
+    rollbackVersionArn,
+    apiVersionArn
+  );
+  if (
+    JSON.stringify(findApiBehavior(restored.DistributionConfig)) !==
+    JSON.stringify(findApiBehavior(rollbackConfig))
+  ) {
+    throw new Error("Newsletter API behavior was not restored as requested.");
+  }
+  nextState.rollback_api_lambda_arn = apiVersionArn;
+  nextState.rollback_cloudfront_etag = restored.ETag;
   const rollbackHome = path.join(RELEASE_DIR, "rollback-home.html");
   nextState.rollback_home = captureHomepage(rollbackHome);
   nextState.rollback_outcome = "sanitized-authorized-baseline-restored";
@@ -1598,7 +1660,12 @@ async function deploy() {
     state.error = error.message || String(error);
     if (cloudFrontMutationAttempted) {
       try {
-        state = applySanitizedRollback(state, expectedDefaultArn);
+        state = applySanitizedRollback(
+          state,
+          expectedDefaultArn,
+          expectedApiArn,
+          baseline.DistributionConfig
+        );
       } catch (rollbackError) {
         state.rollback_outcome = "rollback-failed";
         state.rollback_error = rollbackError.message || String(rollbackError);
@@ -1640,6 +1707,17 @@ function rollback() {
   if (rollbackFunction.CodeSha256 !== rollbackCodeSha) {
     throw new Error("Authorized rollback Lambda checksum changed.");
   }
+  const rollbackApiArn = process.env.EXPECTED_API_LAMBDA_VERSION_ARN || "";
+  if (rollbackApiArn !== "none") {
+    assertVersionArn(rollbackApiArn, API_FUNCTION_ARN);
+    const rollbackApiFunction = functionConfiguration(
+      API_FUNCTION_NAME,
+      rollbackApiArn.split(":").pop()
+    );
+    if (rollbackApiFunction.FunctionArn !== rollbackApiArn) {
+      throw new Error("Authorized rollback newsletter Lambda is unavailable.");
+    }
+  }
   fs.mkdirSync(RELEASE_DIR, { recursive: true });
   let state = {};
   if (fs.existsSync(EVIDENCE_PATH)) {
@@ -1650,7 +1728,7 @@ function rollback() {
   state.request_task_id = process.env.HECMEDIA_PRODUCTION_REQUEST_TASK_ID;
   state.sanitized_rollback_lambda_arn = rollbackVersionArn;
   state.sanitized_rollback_code_sha256 = rollbackCodeSha;
-  state = applySanitizedRollback(state, rollbackVersionArn);
+  state = applySanitizedRollback(state, rollbackVersionArn, rollbackApiArn);
   return state;
 }
 
@@ -1686,10 +1764,12 @@ module.exports = {
   configureProductionDistribution,
   configureSanitizedRollback,
   configureSsrCacheTtl,
+  deploy,
   extractRemoteImageUrls,
   isApprovedBrowserRequest,
   parseJsonOutput,
   publishedVersionFromArn,
   requireBuildContract,
+  rollback,
   verifyBrowserAcceptance
 };
