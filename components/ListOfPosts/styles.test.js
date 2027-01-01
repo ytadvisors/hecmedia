@@ -20,4 +20,19 @@ describe("ListOfPosts mobile styles", () => {
       /@media \(max-width: \$home-feed-mobile-max-width\)[\s\S]*\.main-col \.blog-excerpt \.category-info\s*\{[\s\S]*overflow-wrap: anywhere;[\s\S]*word-break: normal;/
     );
   });
+
+  it("constrains multi-column tables and thumbnails within their container without desktop overflow", () => {
+    expect(styles).toMatch(
+      /\.main-table\s*\{[\s\S]*table-layout:\s*fixed;[\s\S]*width:\s*100%;/
+    );
+    expect(styles).toMatch(
+      /\.thumbnail-3-columns\s*\{[\s\S]*width:\s*100%;[\s\S]*height:\s*auto;/
+    );
+    expect(styles).toMatch(
+      /\.thumbnail-2-columns\s*\{[\s\S]*width:\s*100%;[\s\S]*height:\s*auto;/
+    );
+    expect(styles).not.toMatch(
+      /\.thumbnail-3-columns\s*\{[^}]*height:\s*160px;/
+    );
+  });
 });

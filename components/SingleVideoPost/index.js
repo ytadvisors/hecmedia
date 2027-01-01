@@ -1,13 +1,16 @@
 import React from "react";
 import VideoPlayer from "../VideoPlayer";
 import ShareSocialLinks from "../ShareSocialLinks";
+import AdSlot, { AD_PLACEMENT_SLOTS } from "../AdSlot";
 import { cleanUrl } from "../../lib/updateFunctions";
 
 export default ({
   post: { title, videoUrl, link, content },
   children,
   videoCallback,
-  isLiveVideo
+  isLiveVideo,
+  postAd,
+  adSettings
 }) => {
   const shareTitle = `Check out "${title}"`;
   const containerStyle = isLiveVideo
@@ -34,6 +37,13 @@ export default ({
         videoCallback={videoCallback}
         isLiveVideo={isLiveVideo}
       />
+      {!(adSettings && adSettings.disablePostAd) && (
+        <AdSlot
+          slot={AD_PLACEMENT_SLOTS.POST_VIDEO_UNDER_HERO}
+          ad={postAd}
+          className="hec-ad-slot--post"
+        />
+      )}
       <div className="row share-link-container">
         <div className="pull-left">{children}</div>
         <div className="pull-right">

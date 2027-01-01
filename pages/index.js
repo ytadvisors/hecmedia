@@ -3,6 +3,7 @@ import { useQuery } from "@apollo/react-hooks";
 import { GET_HOME_PAGE } from "../lib/graphql";
 import Layout from "../containers/Layout";
 import ListOfPosts from "../components/ListOfPosts";
+import { AD_PLACEMENT_SLOTS } from "../components/AdSlot";
 import SEO from "../components/SEO";
 import { removeDuplicates } from "../lib/updateFunctions";
 import {
@@ -90,6 +91,7 @@ export default () => {
           loadMore={null}
           addNewsLetter
           resizeRows
+          homepageAdSlot={AD_PLACEMENT_SLOTS.HOMEPAGE_AFTER_VIDEOS}
         />
       </Layout>
     </>
