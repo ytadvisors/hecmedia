@@ -601,7 +601,7 @@ test("refuses alias, origin, Lambda, or cache TTL baseline drift", () => {
   );
 });
 
-test("rollback restores the authorized baseline and removes the API behavior", () => {
+test("rollback to a baseline without the newsletter rule leaves it absent", () => {
   const released = configureProductionDistribution(
     distribution(),
     baselineDefault,
@@ -609,7 +609,11 @@ test("rollback restores the authorized baseline and removes the API behavior", (
     `${defaultBase}:149`,
     `${apiBase}:4`
   );
-  const rolledBack = configureSanitizedRollback(released, baselineDefault);
+  const rolledBack = configureSanitizedRollback(
+    released,
+    baselineDefault,
+    "none"
+  );
   const allAssociations = [
     ...rolledBack.DefaultCacheBehavior.LambdaFunctionAssociations.Items,
     ...rolledBack.CacheBehaviors.Items.find(
@@ -639,6 +643,109 @@ test("rollback restores the authorized baseline and removes the API behavior", (
   expect(() => publishedVersionFromArn(`${defaultBase}:$LATEST`)).toThrow(
     "Invalid published Lambda@Edge ARN"
   );
+});
+
+describe("rollback with a live newsletter rule", () => {
+  const baselineApi = `${apiBase}:20`;
+  const releasedApi = `${apiBase}:21`;
+  const findApi = config =>
+    config.CacheBehaviors.Items.find(item => item.PathPattern === API_PATH);
+
+  function baselineWithApi() {
+    const config = configureProductionDistribution(
+      distribution(),
+      baselineDefault,
+      "none",
+      baselineDefault,
+      baselineApi
+    );
+    // Custom routing and last position: both must survive a rollback.
+    const api = { ...findApi(config), Compress: false, MaxTTL: 7 };
+    config.CacheBehaviors.Items = [
+      ...config.CacheBehaviors.Items.filter(
+        item => item.PathPattern !== API_PATH
+      ),
+      api
+    ];
+    return config;
+  }
+
+  function release(baseline) {
+    return configureProductionDistribution(
+      baseline,
+      baselineDefault,
+      baselineApi,
+      `${defaultBase}:149`,
+      releasedApi
+    );
+  }
+
+  test("a successful release uses the new newsletter version", () => {
+    const released = release(baselineWithApi());
+    expect(
+      findApi(released).LambdaFunctionAssociations.Items[0].LambdaFunctionARN
+    ).toBe(releasedApi);
+  });
+
+  test("automatic rollback restores the saved rule and its position", () => {
+    const baseline = baselineWithApi();
+    const rolledBack = configureSanitizedRollback(
+      release(baseline),
+      baselineDefault,
+      baselineApi,
+      baseline
+    );
+    expect(findApi(rolledBack)).toEqual(findApi(baseline));
+    expect(rolledBack.CacheBehaviors.Items.map(i => i.PathPattern)).toEqual(
+      baseline.CacheBehaviors.Items.map(i => i.PathPattern)
+    );
+    expect(rolledBack.CacheBehaviors.Quantity).toBe(
+      rolledBack.CacheBehaviors.Items.length
+    );
+    expect(
+      assertDistributionContract(rolledBack, baselineDefault, baselineApi)
+    ).toBe(4);
+  });
+
+  test("manual rollback returns the live rule to the authorized version", () => {
+    const released = release(baselineWithApi());
+    const rolledBack = configureSanitizedRollback(
+      released,
+      baselineDefault,
+      baselineApi
+    );
+    const association = findApi(rolledBack).LambdaFunctionAssociations.Items[0];
+    expect(association).toEqual({
+      LambdaFunctionARN: baselineApi,
+      EventType: "origin-request",
+      IncludeBody: true
+    });
+    expect(findApi(rolledBack).AllowedMethods).toEqual(
+      findApi(released).AllowedMethods
+    );
+  });
+
+  test("manual rollback rebuilds a missing newsletter rule", () => {
+    const released = release(baselineWithApi());
+    const items = released.CacheBehaviors.Items.filter(
+      item => item.PathPattern !== API_PATH
+    );
+    released.CacheBehaviors = { Quantity: items.length, Items: items };
+    const rolledBack = configureSanitizedRollback(
+      released,
+      baselineDefault,
+      baselineApi
+    );
+    expect(
+      assertDistributionContract(rolledBack, baselineDefault, baselineApi)
+    ).toBe(4);
+  });
+
+  test("rollback refuses an unspecified newsletter version", () => {
+    expect(() =>
+      configureSanitizedRollback(release(baselineWithApi()), baselineDefault)
+    ).toThrow();
+  });
 });
 
 test("production workflow is protected, OIDC-only, pinned, and never uses legacy deploy", () => {
