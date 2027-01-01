@@ -33,7 +33,7 @@ const Posts = props => {
     variables: { slug: activeSlug },
     skip: !activeSlug,
     fetchPolicy: "network-only",
-    errorPolicy: "none"
+    errorPolicy: "all"
   });
   // Fail closed: suppress both ad slots until settings resolve cleanly for the current slug (Kronos-GPT #321 c39410).
   const settingsResolved = Boolean(
